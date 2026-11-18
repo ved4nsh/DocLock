@@ -12,6 +12,7 @@ import '../../../auth/presentation/pages/login_page.dart';
 import '../../../profile/presentation/pages/profile_page.dart';
 import '../../../portfolio/presentation/pages/portfolio_feed_page.dart';
 import '../../../assistant/presentation/pages/ai_assistant_page.dart';
+import '../../../../core/services/notification_service.dart';
 
 class DashboardPage extends StatefulWidget {
   final String userEmail;
@@ -124,6 +125,7 @@ class _DashboardPageState extends State<DashboardPage>
 
     if (token != null && token.isNotEmpty) {
       _fetchRecentDocuments(token);
+      NotificationService.instance.init(authToken: token);
     }
   }
 
@@ -290,6 +292,9 @@ class _DashboardPageState extends State<DashboardPage>
       ),
     );
     if (confirmed == true && mounted) {
+      if (_token != null && _token!.isNotEmpty) {
+        await NotificationService.instance.deleteTokenFromBackend(_token!);
+      }
       await _localDataSource.deleteToken();
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(

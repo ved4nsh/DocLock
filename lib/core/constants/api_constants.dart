@@ -38,4 +38,8 @@ class ApiConstants {
   // AI Agent endpoints
   static const String agentChatEndpoint = '/api/v1/agent/chat';
   static const String agentSuggestionsEndpoint = '/api/v1/agent/suggestions';
+
+  // Notification endpoints
+  static const String fcmTokenEndpoint = '/api/v1/notifications/fcm-token';
+  static const String notificationTestEndpoint = '/api/v1/notifications/test';
 }
