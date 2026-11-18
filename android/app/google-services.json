@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "526462854988",
+    "project_id": "doclock-13afc",
+    "storage_bucket": "doclock-13afc.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:526462854988:android:b5c609bc470fe421a291e9",
+        "android_client_info": {
+          "package_name": "com.doclock"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBoJsNZ7W5hGfJ9BotK40LC1tyBbGpnspU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
