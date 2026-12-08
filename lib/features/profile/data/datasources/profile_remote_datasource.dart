@@ -2,8 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
-import 'package:path/path.dart' as path;
 import '../../../../core/constants/api_constants.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../../core/utils/file_utils.dart';
 import '../models/profile_model.dart';
 
 abstract class ProfileRemoteDataSource {
@@ -29,7 +30,7 @@ class ProfileRemoteDataSourceImpl implements ProfileRemoteDataSource {
   ProfileRemoteDataSourceImpl({
     http.Client? client,
     String? baseUrl,
-  })  : _client = client ?? http.Client(),
+  })  : _client = client ?? ApiClient.shared,
         _baseUrl = baseUrl ?? ApiConstants.baseUrl;
 
   Map<String, String> _authHeaders(String token) => {
@@ -123,7 +124,9 @@ class ProfileRemoteDataSourceImpl implements ProfileRemoteDataSource {
         ..files.add(await http.MultipartFile.fromPath(
           'file',
           photoFile.path,
-          contentType: MediaType.parse(_mimeFromPath(photoFile.path)),
+          contentType: MediaType.parse(
+            FileUtils.mimeFromPath(photoFile.path, fallback: 'image/jpeg'),
+          ),
         ));
 
       final streamedResponse = await _client.send(request);
@@ -170,34 +173,6 @@ class ProfileRemoteDataSourceImpl implements ProfileRemoteDataSource {
     }
   }
 
-  void _throwFromResponse(http.Response response) {
-    try {
-      final body = jsonDecode(response.body);
-      dynamic msg = body['detail'] ?? body['message'] ?? response.reasonPhrase;
-      if (msg is List && msg.isNotEmpty) {
-        final first = msg.first;
-        if (first is Map && first.containsKey('msg')) {
-          msg = first['msg'];
-        } else {
-          msg = first.toString();
-        }
-      }
-      throw Exception(msg.toString());
-    } catch (e) {
-      if (e is Exception && !e.toString().contains('FormatException')) rethrow;
-      throw Exception('Server error (${response.statusCode})');
-    }
-  }
-
-  String _mimeFromPath(String filePath) {
-    final ext = path.extension(filePath).toLowerCase().replaceFirst('.', '');
-    const mimeMap = {
-      'png': 'image/png',
-      'jpg': 'image/jpeg',
-      'jpeg': 'image/jpeg',
-      'gif': 'image/gif',
-      'webp': 'image/webp',
-    };
-    return mimeMap[ext] ?? 'image/jpeg';
-  }
+  void _throwFromResponse(http.Response response) =>
+      ApiClient.throwFromResponse(response);
 }

@@ -42,4 +42,11 @@ class ApiConstants {
   // Notification endpoints
   static const String fcmTokenEndpoint = '/api/v1/notifications/fcm-token';
   static const String notificationTestEndpoint = '/api/v1/notifications/test';
+
+  /// Resolves a potentially relative server asset path against [baseUrl].
+  static String? resolveUrl(String? url) {
+    if (url == null || url.isEmpty) return null;
+    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    return '$baseUrl$url';
+  }
 }

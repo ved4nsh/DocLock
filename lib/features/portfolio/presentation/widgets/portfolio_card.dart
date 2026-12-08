@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
-import '../../../../core/constants/api_constants.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/utils/date_utils.dart';
+import '../../../../core/widgets/app_feedback.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../documents/data/models/document_model.dart';
 import '../../data/datasources/portfolio_remote_datasource.dart';
 import '../../data/models/portfolio_model.dart';
@@ -35,6 +37,10 @@ class _PortfolioCardState extends State<PortfolioCard> {
   @override
   void initState() {
     super.initState();
+    _syncFromWidget();
+  }
+
+  void _syncFromWidget() {
     _isLiked = widget.portfolio.isLiked;
     _likesCount = widget.portfolio.likesCount;
     _commentsCount = widget.portfolio.commentsCount;
@@ -44,9 +50,7 @@ class _PortfolioCardState extends State<PortfolioCard> {
   void didUpdateWidget(covariant PortfolioCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.portfolio.id != widget.portfolio.id) {
-      _isLiked = widget.portfolio.isLiked;
-      _likesCount = widget.portfolio.likesCount;
-      _commentsCount = widget.portfolio.commentsCount;
+      _syncFromWidget();
     }
   }
 
@@ -55,7 +59,6 @@ class _PortfolioCardState extends State<PortfolioCard> {
     final previousState = _isLiked;
     final previousCount = _likesCount;
 
-    // Optimistic update
     setState(() {
       _isLiked = !_isLiked;
       _likesCount += _isLiked ? 1 : -1;
@@ -75,7 +78,6 @@ class _PortfolioCardState extends State<PortfolioCard> {
         );
       }
     } catch (_) {
-      // Rollback on network failure
       if (mounted) {
         setState(() {
           _isLiked = previousState;
@@ -100,35 +102,18 @@ class _PortfolioCardState extends State<PortfolioCard> {
     );
   }
 
-  String _timeAgo(DateTime dt) {
-    final diff = DateTime.now().difference(dt);
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    return '${diff.inDays}d ago';
-  }
-
-  String? _resolvePhotoUrl(String? url) {
-    if (url == null || url.isEmpty) return null;
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    return '${ApiConstants.baseUrl}$url';
-  }
-
   @override
   Widget build(BuildContext context) {
-    final authorAvatar = _resolvePhotoUrl(widget.portfolio.authorPhotoUrl);
-
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surfaceCard,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: AppColors.border.withValues(alpha: 0.6),
-        ),
+        gradient: AppColors.cardGradient,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.75)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
+            color: Colors.black.withValues(alpha: 0.24),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
@@ -140,29 +125,11 @@ class _PortfolioCardState extends State<PortfolioCard> {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
             child: Row(
               children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  padding: const EdgeInsets.all(2),
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: AppColors.primaryGradient,
-                  ),
-                  child: Container(
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppColors.surface,
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: authorAvatar != null
-                        ? Image.network(
-                            authorAvatar,
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) =>
-                                _avatarFallback(),
-                          )
-                        : _avatarFallback(),
-                  ),
+                UserAvatar(
+                  displayName: widget.portfolio.authorUsername,
+                  photoUrl: widget.portfolio.authorPhotoUrl,
+                  size: 44,
+                  ringWidth: 2,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -185,17 +152,18 @@ class _PortfolioCardState extends State<PortfolioCard> {
                           const SizedBox(width: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
-                              color:
-                                  AppColors.primary.withValues(alpha: 0.12),
+                              color: AppColors.primary.withValues(alpha: 0.14),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: const Text(
                               'Portfolio',
                               style: TextStyle(
                                 color: AppColors.primary,
-                                fontSize: 9,
+                                fontSize: 9.5,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
@@ -204,15 +172,14 @@ class _PortfolioCardState extends State<PortfolioCard> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        _timeAgo(widget.portfolio.createdAt),
+                        AppDateUtils.timeAgo(widget.portfolio.createdAt),
                         style: AppTextStyles.caption,
                       ),
                     ],
                   ),
                 ),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                   decoration: BoxDecoration(
                     color: AppColors.accent.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
@@ -223,8 +190,7 @@ class _PortfolioCardState extends State<PortfolioCard> {
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.public_rounded,
-                          size: 11, color: AppColors.accent),
+                      Icon(Icons.public_rounded, size: 11, color: AppColors.accent),
                       SizedBox(width: 4),
                       Text(
                         'Public',
@@ -241,7 +207,6 @@ class _PortfolioCardState extends State<PortfolioCard> {
             ),
           ),
 
-          // Caption
           if (widget.portfolio.caption.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -250,38 +215,33 @@ class _PortfolioCardState extends State<PortfolioCard> {
                 style: const TextStyle(
                   color: AppColors.textPrimary,
                   fontSize: 14.5,
-                  height: 1.45,
+                  height: 1.48,
                 ),
               ),
             ),
 
           const SizedBox(height: 14),
 
-          // Attached documents showcases
           if (widget.portfolio.documents.isNotEmpty ||
               widget.portfolio.documentIds.isNotEmpty)
             _buildAttachedDocuments(),
 
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
+          Divider(color: AppColors.border.withValues(alpha: 0.5), height: 1),
 
-          // Divider
-          Divider(
-            color: AppColors.border.withValues(alpha: 0.5),
-            height: 1,
-          ),
-
-          // Interaction Bar (Likes, Comments, Share)
+          // Interaction Bar
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Row(
               children: [
-                // Like Button
                 InkWell(
                   onTap: _toggleLike,
                   borderRadius: BorderRadius.circular(12),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 8),
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
                     child: Row(
                       children: [
                         AnimatedSwitcher(
@@ -291,8 +251,7 @@ class _PortfolioCardState extends State<PortfolioCard> {
                                 ? Icons.favorite_rounded
                                 : Icons.favorite_border_rounded,
                             key: ValueKey(_isLiked),
-                            color:
-                                _isLiked ? AppColors.error : AppColors.textMuted,
+                            color: _isLiked ? AppColors.error : AppColors.textMuted,
                             size: 20,
                           ),
                         ),
@@ -311,16 +270,15 @@ class _PortfolioCardState extends State<PortfolioCard> {
                     ),
                   ),
                 ),
-
                 const SizedBox(width: 12),
-
-                // Comment Button
                 InkWell(
                   onTap: _openComments,
                   borderRadius: BorderRadius.circular(12),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 8),
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
                     child: Row(
                       children: [
                         const Icon(
@@ -341,22 +299,18 @@ class _PortfolioCardState extends State<PortfolioCard> {
                     ),
                   ),
                 ),
-
                 const Spacer(),
-
-                // Share button
                 IconButton(
-                  icon: const Icon(Icons.share_outlined,
-                      color: AppColors.textMuted, size: 19),
+                  icon: const Icon(
+                    Icons.share_outlined,
+                    color: AppColors.textMuted,
+                    size: 19,
+                  ),
                   tooltip: 'Share Portfolio',
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Portfolio link copied to clipboard!'),
-                        duration: Duration(seconds: 2),
-                      ),
-                    );
-                  },
+                  onPressed: () => AppFeedback.showSnackBar(
+                    context,
+                    'Portfolio link copied to clipboard!',
+                  ),
                 ),
               ],
             ),
@@ -375,19 +329,16 @@ class _PortfolioCardState extends State<PortfolioCard> {
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: AppColors.surface.withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: AppColors.border.withValues(alpha: 0.5),
-        ),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.attachment_rounded,
-                  size: 15, color: AppColors.primary),
+              const Icon(Icons.attachment_rounded, size: 15, color: AppColors.primary),
               const SizedBox(width: 6),
               Text(
                 'Attached Showcase Documents ($count)',
@@ -404,13 +355,13 @@ class _PortfolioCardState extends State<PortfolioCard> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: docs.map((doc) => _buildDocChip(doc)).toList(),
+              children: docs.map(_buildDocChip).toList(),
             )
           else
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: docIds.map((id) => _buildDocIdChip(id)).toList(),
+              children: docIds.map(_buildDocIdChip).toList(),
             ),
         ],
       ),
@@ -423,9 +374,7 @@ class _PortfolioCardState extends State<PortfolioCard> {
       decoration: BoxDecoration(
         color: doc.accentColor.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: doc.accentColor.withValues(alpha: 0.3),
-        ),
+        border: Border.all(color: doc.accentColor.withValues(alpha: 0.3)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -456,15 +405,16 @@ class _PortfolioCardState extends State<PortfolioCard> {
       decoration: BoxDecoration(
         color: AppColors.primary.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: AppColors.primary.withValues(alpha: 0.3),
-        ),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.insert_drive_file_outlined,
-              size: 14, color: AppColors.primary),
+          const Icon(
+            Icons.insert_drive_file_outlined,
+            size: 14,
+            color: AppColors.primary,
+          ),
           const SizedBox(width: 6),
           Text(
             'Document #$displayId',
@@ -475,22 +425,6 @@ class _PortfolioCardState extends State<PortfolioCard> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _avatarFallback() {
-    final initial = widget.portfolio.authorUsername.isNotEmpty
-        ? widget.portfolio.authorUsername[0].toUpperCase()
-        : 'U';
-    return Center(
-      child: Text(
-        initial,
-        style: const TextStyle(
-          color: AppColors.primary,
-          fontWeight: FontWeight.bold,
-          fontSize: 16,
-        ),
       ),
     );
   }

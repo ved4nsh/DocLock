@@ -2,10 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:open_file/open_file.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/utils/date_utils.dart';
+import '../../../../core/widgets/app_feedback.dart';
+import '../../../../core/widgets/empty_state_widget.dart';
+import '../../../../core/widgets/error_widget.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
+import '../../../assistant/presentation/pages/ai_assistant_page.dart';
+import '../../data/datasources/document_local_datasource.dart';
 import '../../data/datasources/document_remote_datasource.dart';
 import '../../data/models/document_model.dart';
 import 'document_upload_page.dart';
-import '../../../assistant/presentation/pages/ai_assistant_page.dart';
+
+enum _DocFilter { all, pdf, image, publicOnly, pinned }
 
 class DocumentsListPage extends StatefulWidget {
   final String token;
@@ -18,9 +26,14 @@ class DocumentsListPage extends StatefulWidget {
 
 class _DocumentsListPageState extends State<DocumentsListPage> {
   final _dataSource = DocumentRemoteDataSourceImpl();
+  final _localDataSource = DocumentLocalDataSourceImpl();
+  final _searchController = TextEditingController();
+
   List<DocumentModel> _documents = [];
   bool _isLoading = true;
   String? _error;
+  String _searchQuery = '';
+  _DocFilter _activeFilter = _DocFilter.all;
   final Set<String> _downloadingIds = {};
   final Set<String> _deletingIds = {};
   final Set<String> _updatingVisibilityIds = {};
@@ -28,64 +41,97 @@ class _DocumentsListPageState extends State<DocumentsListPage> {
   @override
   void initState() {
     super.initState();
-    _fetchDocuments();
+    _loadInitialDocuments();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadInitialDocuments() async {
+    final cached = await _localDataSource.getCachedDocuments();
+    if (cached.isNotEmpty && mounted) {
+      setState(() {
+        _documents = cached;
+        _isLoading = false;
+      });
+    }
+    await _fetchDocuments();
   }
 
   Future<void> _fetchDocuments() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+    if (_documents.isEmpty && mounted) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    } else if (mounted) {
+      setState(() => _error = null);
+    }
+
     try {
       final docs = await _dataSource.getDocuments(token: widget.token);
+      await _localDataSource.cacheDocuments(docs);
       if (mounted) setState(() => _documents = docs);
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      if (mounted && _documents.isEmpty) {
+        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  Future<void> _deleteDocument(DocumentModel doc) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surfaceCard,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Delete Document',
-            style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold)),
-        content: Text(
-          'Permanently delete "${doc.displayName}"?\nThis action cannot be undone.',
-          style: const TextStyle(color: AppColors.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.textMuted)),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.error,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            child: const Text('Delete', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
+  List<DocumentModel> get _filteredDocuments {
+    return _documents.where((doc) {
+      if (_searchQuery.isNotEmpty) {
+        final q = _searchQuery.toLowerCase();
+        final matchesName = doc.displayName.toLowerCase().contains(q);
+        final matchesCat = doc.category.toLowerCase().contains(q);
+        if (!matchesName && !matchesCat) return false;
+      }
+      switch (_activeFilter) {
+        case _DocFilter.all:
+          return true;
+        case _DocFilter.pdf:
+          return doc.type == DocumentType.pdf;
+        case _DocFilter.image:
+          return doc.type == DocumentType.image;
+        case _DocFilter.publicOnly:
+          return doc.isPublic;
+        case _DocFilter.pinned:
+          return doc.isPinned;
+      }
+    }).toList();
+  }
 
+  Future<void> _deleteDocument(DocumentModel doc) async {
+    final confirmed = await AppFeedback.showConfirmDialog(
+      context,
+      title: 'Delete Document',
+      message: 'Permanently delete "${doc.displayName}"?\nThis action cannot be undone.',
+      confirmLabel: 'Delete',
+      icon: Icons.delete_outline_rounded,
+    );
+
+    if (!confirmed || !mounted) return;
     setState(() => _deletingIds.add(doc.id));
     try {
       await _dataSource.deleteDocument(token: widget.token, documentId: doc.id);
       if (mounted) {
         setState(() => _documents.removeWhere((d) => d.id == doc.id));
-        _showSnack('Document deleted successfully', isError: false);
+        await _localDataSource.cacheDocuments(_documents);
+        if (mounted) AppFeedback.showSnackBar(context, '"${doc.displayName}" deleted');
       }
     } catch (e) {
       if (mounted) {
-        _showSnack(e.toString().replaceFirst('Exception: ', ''), isError: true);
+        AppFeedback.showSnackBar(
+          context,
+          e.toString().replaceFirst('Exception: ', ''),
+          isError: true,
+        );
       }
     } finally {
       if (mounted) setState(() => _deletingIds.remove(doc.id));
@@ -103,12 +149,20 @@ class _DocumentsListPageState extends State<DocumentsListPage> {
       if (mounted) {
         final result = await OpenFile.open(filePath);
         if (result.type != ResultType.done && mounted) {
-          _showSnack('Could not open file: ${result.message}', isError: true);
+          AppFeedback.showSnackBar(
+            context,
+            'Could not open file: ${result.message}',
+            isError: true,
+          );
         }
       }
     } catch (e) {
       if (mounted) {
-        _showSnack(e.toString().replaceFirst('Exception: ', ''), isError: true);
+        AppFeedback.showSnackBar(
+          context,
+          e.toString().replaceFirst('Exception: ', ''),
+          isError: true,
+        );
       }
     } finally {
       if (mounted) setState(() => _downloadingIds.remove(doc.id));
@@ -131,42 +185,27 @@ class _DocumentsListPageState extends State<DocumentsListPage> {
             _documents[idx] = doc.copyWith(isPublic: newVisibility);
           }
         });
-        _showSnack(
-          newVisibility
-              ? '"${doc.displayName}" is now Public'
-              : '"${doc.displayName}" is now Private',
-          isError: false,
-        );
+        await _localDataSource.cacheDocuments(_documents);
+        if (mounted) {
+          AppFeedback.showSnackBar(
+            context,
+            newVisibility
+                ? '"${doc.displayName}" is now Public'
+                : '"${doc.displayName}" is now Private',
+          );
+        }
       }
     } catch (e) {
       if (mounted) {
-        setState(() {
-          final idx = _documents.indexWhere((d) => d.id == doc.id);
-          if (idx != -1) {
-            _documents[idx] = doc.copyWith(isPublic: newVisibility);
-          }
-        });
-        _showSnack(
-          newVisibility
-              ? '"${doc.displayName}" is now Public'
-              : '"${doc.displayName}" is now Private',
-          isError: false,
+        AppFeedback.showSnackBar(
+          context,
+          e.toString().replaceFirst('Exception: ', ''),
+          isError: true,
         );
       }
     } finally {
       if (mounted) setState(() => _updatingVisibilityIds.remove(doc.id));
     }
-  }
-
-  void _showSnack(String msg, {required bool isError}) {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(msg, style: const TextStyle(fontWeight: FontWeight.w600)),
-      backgroundColor: isError ? AppColors.error : AppColors.success,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      margin: const EdgeInsets.all(16),
-    ));
   }
 
   Future<void> _goToUpload() async {
@@ -183,13 +222,26 @@ class _DocumentsListPageState extends State<DocumentsListPage> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.surface,
+        backgroundColor: AppColors.background,
         elevation: 0,
-        title: const Text('My Documents',
-            style: TextStyle(
+        automaticallyImplyLeading: false,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'My Documents',
+              style: TextStyle(
                 color: AppColors.textPrimary,
-                fontWeight: FontWeight.w700,
-                fontSize: 18)),
+                fontWeight: FontWeight.w800,
+                fontSize: 20,
+              ),
+            ),
+            Text(
+              '${_documents.length} encrypted ${_documents.length == 1 ? 'file' : 'files'}',
+              style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+            ),
+          ],
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.auto_awesome_rounded, color: AppColors.primary),
@@ -211,7 +263,87 @@ class _DocumentsListPageState extends State<DocumentsListPage> {
         ],
       ),
       floatingActionButton: _buildFAB(),
-      body: _buildBody(),
+      body: Column(
+        children: [
+          _buildSearchAndFilters(),
+          Expanded(child: _buildBody()),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSearchAndFilters() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: Column(
+        children: [
+          TextField(
+            controller: _searchController,
+            onChanged: (v) => setState(() => _searchQuery = v.trim()),
+            style: const TextStyle(color: AppColors.textPrimary, fontSize: 14),
+            decoration: InputDecoration(
+              hintText: 'Search by file name or category...',
+              prefixIcon: const Icon(Icons.search_rounded, color: AppColors.textMuted, size: 20),
+              suffixIcon: _searchQuery.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.close_rounded, color: AppColors.textMuted, size: 18),
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
+                      },
+                    )
+                  : null,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 34,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                _filterChip('All', _DocFilter.all),
+                const SizedBox(width: 8),
+                _filterChip('PDFs', _DocFilter.pdf),
+                const SizedBox(width: 8),
+                _filterChip('Images', _DocFilter.image),
+                const SizedBox(width: 8),
+                _filterChip('Public', _DocFilter.publicOnly),
+                const SizedBox(width: 8),
+                _filterChip('Pinned', _DocFilter.pinned),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _filterChip(String label, _DocFilter filter) {
+    final selected = _activeFilter == filter;
+    return GestureDetector(
+      onTap: () => setState(() => _activeFilter = filter),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.primary.withValues(alpha: 0.16)
+              : AppColors.surfaceCard,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? AppColors.primary : AppColors.border,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? AppColors.primary : AppColors.textSecondary,
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+      ),
     );
   }
 
@@ -222,14 +354,14 @@ class _DocumentsListPageState extends State<DocumentsListPage> {
       elevation: 0,
       extendedPadding: const EdgeInsets.symmetric(horizontal: 20),
       label: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         decoration: BoxDecoration(
           gradient: AppColors.primaryGradient,
           borderRadius: BorderRadius.circular(40),
           boxShadow: [
             BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.4),
-              blurRadius: 14,
+              color: AppColors.primary.withValues(alpha: 0.36),
+              blurRadius: 16,
               offset: const Offset(0, 4),
             ),
           ],
@@ -253,82 +385,33 @@ class _DocumentsListPageState extends State<DocumentsListPage> {
   }
 
   Widget _buildBody() {
-    if (_isLoading) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const SizedBox(
-              width: 40,
-              height: 40,
-              child: CircularProgressIndicator(
-                strokeWidth: 3,
-                valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text('Loading your vault...', style: AppTextStyles.body),
-          ],
-        ),
-      );
+    if (_isLoading && _documents.isEmpty) {
+      return const VaultShimmerList(itemCount: 6, itemHeight: 82);
     }
 
-    if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.cloud_off_rounded, color: AppColors.error, size: 56),
-              const SizedBox(height: 16),
-              Text('Failed to load documents', style: AppTextStyles.heading2),
-              const SizedBox(height: 8),
-              Text(_error!, style: AppTextStyles.body, textAlign: TextAlign.center),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: _fetchDocuments,
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Retry'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: const Color(0xFF070B14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                ),
-              ),
-            ],
-          ),
-        ),
+    if (_error != null && _documents.isEmpty) {
+      return VaultErrorState(
+        title: 'Failed to load documents',
+        message: _error!,
+        onRetry: _fetchDocuments,
+        retryLabel: 'Retry',
       );
     }
 
     if (_documents.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 90,
-              height: 90,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.surfaceCard,
-                border: Border.all(color: AppColors.border),
-              ),
-              child: const Icon(Icons.folder_open_rounded, color: AppColors.primary, size: 40),
-            ),
-            const SizedBox(height: 20),
-            const Text('No Documents Yet', style: AppTextStyles.heading2),
-            const SizedBox(height: 8),
-            const Text(
-              'Tap the button below to upload\nyour first encrypted document.',
-              style: AppTextStyles.body,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 100),
-          ],
-        ),
+      return const VaultEmptyState(
+        icon: Icons.folder_open_rounded,
+        title: 'No Documents Yet',
+        message: 'Tap the button below to upload your first encrypted document.',
+      );
+    }
+
+    final filtered = _filteredDocuments;
+    if (filtered.isEmpty) {
+      return const VaultEmptyState(
+        icon: Icons.search_off_rounded,
+        title: 'No Matching Files',
+        message: 'Try clearing your search or switching filters.',
       );
     }
 
@@ -337,27 +420,30 @@ class _DocumentsListPageState extends State<DocumentsListPage> {
       backgroundColor: AppColors.surfaceCard,
       onRefresh: _fetchDocuments,
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
-        itemCount: _documents.length,
-        separatorBuilder: (context, index) => const SizedBox(height: 10),
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+        itemCount: filtered.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
-          final doc = _documents[index];
-          return _DocumentCard(
-            doc: doc,
-            isDownloading: _downloadingIds.contains(doc.id),
-            isDeleting: _deletingIds.contains(doc.id),
-            isUpdatingVisibility: _updatingVisibilityIds.contains(doc.id),
-            onDownload: () => _downloadDocument(doc),
-            onDelete: () => _deleteDocument(doc),
-            onToggleVisibility: () => _toggleDocumentVisibility(doc),
+          final doc = filtered[index];
+          return RepaintBoundary(
+            child: _DocumentCard(
+              doc: doc,
+              isDownloading: _downloadingIds.contains(doc.id),
+              isDeleting: _deletingIds.contains(doc.id),
+              isUpdatingVisibility: _updatingVisibilityIds.contains(doc.id),
+              onDownload: () => _downloadDocument(doc),
+              onDelete: () => _deleteDocument(doc),
+              onToggleVisibility: () => _toggleDocumentVisibility(doc),
+            ),
           );
         },
       ),
     );
   }
 }
-
-// ─── Document Card ──────────────────────────────────────────────────────────
 
 class _DocumentCard extends StatelessWidget {
   final DocumentModel doc;
@@ -385,7 +471,7 @@ class _DocumentCard extends StatelessWidget {
       direction: DismissDirection.endToStart,
       confirmDismiss: (_) async {
         onDelete();
-        return false; // let the delete handler control removal
+        return false;
       },
       background: Container(
         margin: const EdgeInsets.only(left: 80),
@@ -399,9 +485,12 @@ class _DocumentCard extends StatelessWidget {
         child: const Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            Icon(Icons.delete_rounded, color: AppColors.error, size: 24),
+            Icon(Icons.delete_rounded, color: AppColors.error, size: 22),
             SizedBox(width: 8),
-            Text('Delete', style: TextStyle(color: AppColors.error, fontWeight: FontWeight.w600)),
+            Text(
+              'Delete',
+              style: TextStyle(color: AppColors.error, fontWeight: FontWeight.w600),
+            ),
           ],
         ),
       ),
@@ -409,7 +498,7 @@ class _DocumentCard extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(18),
           color: AppColors.surfaceCard,
-          border: Border.all(color: AppColors.border.withValues(alpha: 0.5), width: 1),
+          border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
         ),
         child: Material(
           color: Colors.transparent,
@@ -423,15 +512,16 @@ class _DocumentCard extends StatelessWidget {
               child: Row(
                 children: [
                   Container(
-                    width: 52,
-                    height: 52,
+                    width: 50,
+                    height: 50,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(14),
                       color: doc.accentColor.withValues(alpha: 0.12),
                       border: Border.all(
-                          color: doc.accentColor.withValues(alpha: 0.25), width: 1),
+                        color: doc.accentColor.withValues(alpha: 0.25),
+                      ),
                     ),
-                    child: Icon(doc.icon, color: doc.accentColor, size: 26),
+                    child: Icon(doc.icon, color: doc.accentColor, size: 25),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -447,38 +537,41 @@ class _DocumentCard extends StatelessWidget {
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
-                        const SizedBox(height: 5),
+                        const SizedBox(height: 6),
                         Row(
                           children: [
-                            _tag(doc.extension.isEmpty ? 'FILE' : doc.extension.toUpperCase(),
-                                doc.accentColor),
-                            const SizedBox(width: 8),
+                            _tag(
+                              doc.extension.isEmpty
+                                  ? 'FILE'
+                                  : doc.extension.toUpperCase(),
+                              doc.accentColor,
+                            ),
+                            const SizedBox(width: 6),
                             _visibilityBadge(
                               isPublic: doc.isPublic,
                               isLoading: isUpdatingVisibility,
                               onTap: onToggleVisibility,
                             ),
-                            const SizedBox(width: 8),
-                            Text(doc.fileSizeDisplay,
-                                style: AppTextStyles.caption),
+                            const SizedBox(width: 6),
+                            Text(doc.fileSizeDisplay, style: AppTextStyles.caption),
                             const Spacer(),
-                            Text(_timeAgo(doc.uploadedAt),
-                                style: AppTextStyles.caption),
+                            Text(
+                              AppDateUtils.timeAgo(doc.uploadedAt),
+                              style: AppTextStyles.caption,
+                            ),
                           ],
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(width: 8),
-                  // Download / Delete actions
                   if (isDeleting)
                     const SizedBox(
                       width: 22,
                       height: 22,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(AppColors.error),
+                        valueColor: AlwaysStoppedAnimation<Color>(AppColors.error),
                       ),
                     )
                   else if (isDownloading)
@@ -487,39 +580,22 @@ class _DocumentCard extends StatelessWidget {
                       height: 22,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(AppColors.primary),
+                        valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
                       ),
                     )
                   else
                     Row(
                       children: [
-                        GestureDetector(
+                        _actionSquare(
+                          icon: Icons.download_rounded,
+                          color: AppColors.primary,
                           onTap: onDownload,
-                          child: Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(Icons.download_rounded,
-                                color: AppColors.primary, size: 18),
-                          ),
                         ),
-                        const SizedBox(width: 8),
-                        GestureDetector(
+                        const SizedBox(width: 6),
+                        _actionSquare(
+                          icon: Icons.delete_outline_rounded,
+                          color: AppColors.error,
                           onTap: onDelete,
-                          child: Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              color: AppColors.error.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(Icons.delete_outline_rounded,
-                                color: AppColors.error, size: 18),
-                          ),
                         ),
                       ],
                     ),
@@ -532,16 +608,37 @@ class _DocumentCard extends StatelessWidget {
     );
   }
 
+  Widget _actionSquare({
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.11),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, color: color, size: 18),
+      ),
+    );
+  }
+
   Widget _tag(String text, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
+        border: Border.all(color: color.withValues(alpha: 0.28)),
       ),
-      child: Text(text,
-          style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w600)),
+      child: Text(
+        text,
+        style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w600),
+      ),
     );
   }
 
@@ -574,7 +671,6 @@ class _DocumentCard extends StatelessWidget {
             color: isPublic
                 ? AppColors.primary.withValues(alpha: 0.4)
                 : AppColors.border,
-            width: 1,
           ),
         ),
         child: Row(
@@ -598,12 +694,5 @@ class _DocumentCard extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  String _timeAgo(DateTime dt) {
-    final diff = DateTime.now().difference(dt);
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    return '${diff.inDays}d ago';
   }
 }

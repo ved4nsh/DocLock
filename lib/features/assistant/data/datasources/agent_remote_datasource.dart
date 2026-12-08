@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import '../../../../core/constants/api_constants.dart';
+import '../../../../core/network/api_client.dart';
 import '../models/chat_message_model.dart';
 
 abstract class AgentRemoteDataSource {
@@ -22,7 +23,7 @@ class AgentRemoteDataSourceImpl implements AgentRemoteDataSource {
   AgentRemoteDataSourceImpl({
     http.Client? client,
     String? baseUrl,
-  })  : _client = client ?? http.Client(),
+  })  : _client = client ?? ApiClient.shared,
         _baseUrl = baseUrl ?? ApiConstants.baseUrl;
 
   Map<String, String> _headers(String token) => {
@@ -93,27 +94,11 @@ class AgentRemoteDataSourceImpl implements AgentRemoteDataSource {
     ];
   }
 
-  void _throwFromResponse(http.Response response) {
-    if (response.statusCode == 404) {
-      throw Exception(
-        'AI agent endpoint not found. Deploy the backend agent API and verify the configured base URL.',
+  void _throwFromResponse(http.Response response) =>
+      ApiClient.throwFromResponse(
+        response,
+        fallbackPrefix: 'Agent service error',
+        notFoundMessage:
+            'AI agent endpoint not found. Deploy the backend agent API and verify the configured base URL.',
       );
-    }
-    try {
-      final body = jsonDecode(response.body);
-      dynamic msg = body['detail'] ?? body['message'] ?? response.reasonPhrase;
-      if (msg is List && msg.isNotEmpty) {
-        final first = msg.first;
-        if (first is Map && first.containsKey('msg')) {
-          msg = first['msg'];
-        } else {
-          msg = first.toString();
-        }
-      }
-      throw Exception(msg.toString());
-    } catch (e) {
-      if (e is Exception && !e.toString().contains('FormatException')) rethrow;
-      throw Exception('Agent service error (${response.statusCode})');
-    }
-  }
 }

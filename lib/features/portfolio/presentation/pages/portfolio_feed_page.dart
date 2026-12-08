@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/widgets/empty_state_widget.dart';
+import '../../../../core/widgets/error_widget.dart';
+import '../../../../core/widgets/shimmer_loading.dart';
 import '../../data/datasources/portfolio_remote_datasource.dart';
 import '../../data/models/portfolio_model.dart';
 import '../widgets/portfolio_card.dart';
@@ -34,10 +36,14 @@ class _PortfolioFeedPageState extends State<PortfolioFeedPage> {
   }
 
   Future<void> _fetchPortfolios() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+    if (_portfolios.isEmpty && mounted) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    } else if (mounted) {
+      setState(() => _error = null);
+    }
 
     try {
       final list = await _dataSource.getPortfolios(token: widget.token);
@@ -50,7 +56,9 @@ class _PortfolioFeedPageState extends State<PortfolioFeedPage> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString().replaceFirst('Exception: ', '');
+          if (_portfolios.isEmpty) {
+            _error = e.toString().replaceFirst('Exception: ', '');
+          }
           _isLoading = false;
         });
       }
@@ -83,7 +91,7 @@ class _PortfolioFeedPageState extends State<PortfolioFeedPage> {
               'Portfolios & Feed',
               style: TextStyle(
                 color: AppColors.textPrimary,
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w800,
                 fontSize: 20,
                 letterSpacing: -0.3,
               ),
@@ -101,25 +109,30 @@ class _PortfolioFeedPageState extends State<PortfolioFeedPage> {
         actions: [
           Container(
             margin: const EdgeInsets.only(right: 16),
-            child: ElevatedButton.icon(
-              onPressed: _openCreatePortfolio,
-              icon: const Icon(Icons.add_rounded, size: 18, color: Colors.black),
-              label: const Text(
-                'Post',
-                style: TextStyle(
-                  color: Colors.black,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                ),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                shape: RoundedRectangleBorder(
+            child: InkWell(
+              onTap: _openCreatePortfolio,
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(
+                  gradient: AppColors.primaryGradient,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                elevation: 0,
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.add_rounded, size: 18, color: Color(0xFF070B14)),
+                    SizedBox(width: 4),
+                    Text(
+                      'Post',
+                      style: TextStyle(
+                        color: Color(0xFF070B14),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -135,119 +148,26 @@ class _PortfolioFeedPageState extends State<PortfolioFeedPage> {
   }
 
   Widget _buildBody() {
-    if (_isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      );
+    if (_isLoading && _portfolios.isEmpty) {
+      return const VaultShimmerList(itemCount: 4, itemHeight: 150);
     }
 
-    if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.cloud_off_rounded,
-                  color: AppColors.error, size: 54),
-              const SizedBox(height: 16),
-              const Text('Could not load portfolios',
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  )),
-              const SizedBox(height: 8),
-              Text(
-                _error!,
-                style: AppTextStyles.body,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: _fetchPortfolios,
-                icon: const Icon(Icons.refresh_rounded, color: Colors.black),
-                label: const Text('Try Again',
-                    style: TextStyle(color: Colors.black)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                ),
-              ),
-            ],
-          ),
-        ),
+    if (_error != null && _portfolios.isEmpty) {
+      return VaultErrorState(
+        title: 'Could not load portfolios',
+        message: _error!,
+        onRetry: _fetchPortfolios,
       );
     }
 
     if (_portfolios.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 88,
-                height: 88,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.surfaceCard,
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: const Icon(
-                  Icons.auto_awesome_mosaic_rounded,
-                  color: AppColors.primary,
-                  size: 42,
-                ),
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'No Portfolios Yet',
-                style: TextStyle(
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 20,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Create and publish your first portfolio post to showcase your documents and credentials to the community.',
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 14,
-                  height: 1.45,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: _openCreatePortfolio,
-                icon: const Icon(Icons.add_rounded, color: Colors.black),
-                label: const Text(
-                  'Create Portfolio',
-                  style: TextStyle(
-                    color: Colors.black,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 80),
-            ],
-          ),
-        ),
+      return VaultEmptyState(
+        icon: Icons.auto_awesome_mosaic_rounded,
+        title: 'No Portfolios Yet',
+        message:
+            'Create and publish your first portfolio post to showcase your documents and credentials to the community.',
+        actionLabel: 'Create Portfolio',
+        onAction: _openCreatePortfolio,
       );
     }
 
@@ -257,14 +177,16 @@ class _PortfolioFeedPageState extends State<PortfolioFeedPage> {
       ),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
       itemCount: _portfolios.length,
-      separatorBuilder: (context, index) => const SizedBox(height: 16),
+      separatorBuilder: (_, _) => const SizedBox(height: 16),
       itemBuilder: (context, index) {
         final portfolio = _portfolios[index];
-        return PortfolioCard(
-          token: widget.token,
-          portfolio: portfolio,
-          currentUserId: widget.userEmail,
-          onPortfolioUpdated: _fetchPortfolios,
+        return RepaintBoundary(
+          child: PortfolioCard(
+            token: widget.token,
+            portfolio: portfolio,
+            currentUserId: widget.userEmail,
+            onPortfolioUpdated: _fetchPortfolios,
+          ),
         );
       },
     );

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:open_file/open_file.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../documents/data/datasources/document_remote_datasource.dart';
 import '../../../documents/data/models/document_model.dart';
 
@@ -33,21 +34,19 @@ class _AiDocumentCardState extends State<AiDocumentCard> {
       if (mounted) {
         final result = await OpenFile.open(filePath);
         if (result.type != ResultType.done && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Could not open file: ${result.message}'),
-              backgroundColor: AppColors.error,
-            ),
+          AppFeedback.showSnackBar(
+            context,
+            'Could not open file: ${result.message}',
+            isError: true,
           );
         }
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.toString().replaceFirst('Exception: ', '')),
-            backgroundColor: AppColors.error,
-          ),
+        AppFeedback.showSnackBar(
+          context,
+          e.toString().replaceFirst('Exception: ', ''),
+          isError: true,
         );
       }
     } finally {
@@ -55,40 +54,10 @@ class _AiDocumentCardState extends State<AiDocumentCard> {
     }
   }
 
-  IconData _iconForType(DocumentType type) {
-    switch (type) {
-      case DocumentType.pdf:
-        return Icons.picture_as_pdf_rounded;
-      case DocumentType.image:
-        return Icons.image_rounded;
-      case DocumentType.spreadsheet:
-        return Icons.table_chart_rounded;
-      case DocumentType.certificate:
-        return Icons.verified_user_rounded;
-      case DocumentType.text:
-        return Icons.description_rounded;
-    }
-  }
-
-  Color _colorForType(DocumentType type) {
-    switch (type) {
-      case DocumentType.pdf:
-        return const Color(0xFFFF5252);
-      case DocumentType.image:
-        return AppColors.accent;
-      case DocumentType.spreadsheet:
-        return const Color(0xFF00E676);
-      case DocumentType.certificate:
-        return const Color(0xFFFFAB00);
-      case DocumentType.text:
-        return AppColors.primary;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final doc = widget.document;
-    final typeColor = _colorForType(doc.type);
+    final typeColor = doc.accentColor;
 
     return Container(
       margin: const EdgeInsets.only(top: 8),
@@ -104,10 +73,10 @@ class _AiDocumentCardState extends State<AiDocumentCard> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: typeColor.withValues(alpha: 0.15),
+              color: typeColor.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(_iconForType(doc.type), color: typeColor, size: 22),
+            child: Icon(doc.icon, color: typeColor, size: 22),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -136,10 +105,13 @@ class _AiDocumentCardState extends State<AiDocumentCard> {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    const Text('•', style: TextStyle(color: AppColors.textMuted, fontSize: 10)),
+                    const Text(
+                      '•',
+                      style: TextStyle(color: AppColors.textMuted, fontSize: 10),
+                    ),
                     const SizedBox(width: 6),
                     Text(
-                      doc.fileSize,
+                      doc.fileSizeDisplay,
                       style: const TextStyle(
                         color: AppColors.textMuted,
                         fontSize: 11,
@@ -174,4 +146,3 @@ class _AiDocumentCardState extends State<AiDocumentCard> {
     );
   }
 }
-

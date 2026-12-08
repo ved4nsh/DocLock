@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../../../../core/constants/api_constants.dart';
+import '../../../../core/network/api_client.dart';
 import '../models/token_model.dart';
 
 abstract class AuthRemoteDataSource {
@@ -15,7 +16,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   AuthRemoteDataSourceImpl({
     http.Client? client,
     String? baseUrl,
-  })  : _client = client ?? http.Client(),
+  })  : _client = client ?? ApiClient.shared,
         _baseUrl = baseUrl ?? ApiConstants.baseUrl;
 
   @override
@@ -38,14 +39,11 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
         }),
       );
 
-      final Map<String, dynamic> responseData = jsonDecode(response.body);
-
       if (response.statusCode == 200) {
+        final Map<String, dynamic> responseData = jsonDecode(response.body);
         return TokenModel.fromJson(responseData);
-      } else {
-        final message = responseData['detail'] ?? 'Failed to authenticate';
-        throw Exception(message.toString());
       }
+      ApiClient.throwFromResponse(response, fallbackPrefix: 'Failed to authenticate');
     } on FormatException {
       throw Exception('Invalid server response format');
     } catch (e) {
@@ -74,14 +72,11 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
         }),
       );
 
-      final Map<String, dynamic> responseData = jsonDecode(response.body);
-
       if (response.statusCode == 200 || response.statusCode == 201) {
+        final Map<String, dynamic> responseData = jsonDecode(response.body);
         return TokenModel.fromJson(responseData);
-      } else {
-        final message = responseData['detail'] ?? 'Failed to create account';
-        throw Exception(message.toString());
       }
+      ApiClient.throwFromResponse(response, fallbackPrefix: 'Failed to create account');
     } on FormatException {
       throw Exception('Invalid server response format');
     } catch (e) {

@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
-import '../../../../core/constants/api_constants.dart';
+import '../../../../core/services/notification_service.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/app_feedback.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/data/datasources/auth_local_datasource.dart';
 import '../../../auth/presentation/pages/login_page.dart';
+import '../../../portfolio/presentation/pages/create_portfolio_page.dart';
 import '../../data/models/profile_model.dart';
 import '../../data/repositories/profile_repository_impl.dart';
 import '../../domain/repositories/profile_repository.dart';
 import 'edit_profile_page.dart';
-import '../../../portfolio/presentation/pages/create_portfolio_page.dart';
 
 class ProfilePage extends StatefulWidget {
   final String token;
@@ -43,7 +45,6 @@ class _ProfilePageState extends State<ProfilePage> {
       _isLoading = _profile == null;
     });
 
-    // 1. Try reading fast cached profile first
     final cached = await _profileRepository.getCachedProfile();
     if (cached != null && mounted && _profile == null) {
       setState(() {
@@ -52,7 +53,6 @@ class _ProfilePageState extends State<ProfilePage> {
       });
     }
 
-    // 2. Fetch fresh profile from GET /api/v1/profile
     try {
       final remoteProfile =
           await _profileRepository.getProfile(token: widget.token);
@@ -63,21 +63,18 @@ class _ProfilePageState extends State<ProfilePage> {
         });
       }
     } catch (_) {
-      if (mounted) {
-        // If we already had cached, don't show full screen error
-        if (_profile == null) {
-          final defaultUsername = widget.userEmail.contains('@')
-              ? widget.userEmail.split('@').first
-              : widget.userEmail;
-          setState(() {
-            _profile = ProfileModel(
-              id: 'local_user',
-              username: defaultUsername,
-              email: widget.userEmail,
-            );
-            _isLoading = false;
-          });
-        }
+      if (mounted && _profile == null) {
+        final defaultUsername = widget.userEmail.contains('@')
+            ? widget.userEmail.split('@').first
+            : widget.userEmail;
+        setState(() {
+          _profile = ProfileModel(
+            id: 'local_user',
+            username: defaultUsername,
+            email: widget.userEmail,
+          );
+          _isLoading = false;
+        });
       }
     }
   }
@@ -106,57 +103,26 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _handleLogout() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surfaceCard,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'Lock Vault & Sign Out',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        content: const Text(
+    final confirmed = await AppFeedback.showConfirmDialog(
+      context,
+      title: 'Lock Vault & Sign Out',
+      message:
           'You will need your master password to unlock your vault next time.',
-          style: TextStyle(color: AppColors.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel',
-                style: TextStyle(color: AppColors.textMuted)),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.error,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
-            ),
-            child: const Text('Sign Out',
-                style: TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
+      confirmLabel: 'Sign Out',
+      icon: Icons.logout_rounded,
     );
 
-    if (confirmed == true && mounted) {
+    if (confirmed && mounted) {
+      if (widget.token.isNotEmpty) {
+        await NotificationService.instance.deleteTokenFromBackend(widget.token);
+      }
       await _authLocalDataSource.deleteToken();
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const LoginPage()),
-        (route) => false,
+        (_) => false,
       );
     }
-  }
-
-  String? _resolvePhotoUrl(String? url) {
-    if (url == null || url.isEmpty) return null;
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    return '${ApiConstants.baseUrl}$url';
   }
 
   @override
@@ -166,7 +132,8 @@ class _ProfilePageState extends State<ProfilePage> {
       body: SafeArea(
         child: _isLoading && _profile == null
             ? const Center(
-                child: CircularProgressIndicator(color: AppColors.primary))
+                child: CircularProgressIndicator(color: AppColors.primary),
+              )
             : RefreshIndicator(
                 onRefresh: _loadProfile,
                 color: AppColors.primary,
@@ -182,15 +149,15 @@ class _ProfilePageState extends State<ProfilePage> {
                         padding: const EdgeInsets.symmetric(horizontal: 20),
                         child: Column(
                           children: [
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 14),
                             _buildProfileHeaderCard(),
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 22),
                             _buildInfoSection(),
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 22),
                             _buildPrivacyAndSecurityCard(),
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 22),
                             _buildActionsSection(),
-                            const SizedBox(height: 48),
+                            const SizedBox(height: 100),
                           ],
                         ),
                       ),
@@ -212,47 +179,46 @@ class _ProfilePageState extends State<ProfilePage> {
         'User Profile',
         style: TextStyle(
           color: AppColors.textPrimary,
-          fontWeight: FontWeight.bold,
+          fontWeight: FontWeight.w800,
           fontSize: 22,
         ),
       ),
       actions: [
-        IconButton(
-          icon: Container(
-            padding: const EdgeInsets.all(7),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceCard,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: const Icon(
-              Icons.edit_outlined,
-              color: AppColors.primary,
-              size: 18,
-            ),
-          ),
+        _headerBtn(
+          icon: Icons.edit_outlined,
+          color: AppColors.primary,
           tooltip: 'Edit Profile',
           onPressed: _openEditProfile,
         ),
-        IconButton(
-          icon: Container(
-            padding: const EdgeInsets.all(7),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceCard,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: const Icon(
-              Icons.logout_rounded,
-              color: AppColors.error,
-              size: 18,
-            ),
-          ),
+        _headerBtn(
+          icon: Icons.logout_rounded,
+          color: AppColors.error,
           tooltip: 'Sign Out',
           onPressed: _handleLogout,
         ),
         const SizedBox(width: 8),
       ],
+    );
+  }
+
+  Widget _headerBtn({
+    required IconData icon,
+    required Color color,
+    required String tooltip,
+    required VoidCallback onPressed,
+  }) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Container(
+        padding: const EdgeInsets.all(7),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceCard,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Icon(icon, color: color, size: 18),
+      ),
     );
   }
 
@@ -263,63 +229,33 @@ class _ProfilePageState extends State<ProfilePage> {
     final email = _profile?.email.isNotEmpty == true
         ? _profile!.email
         : widget.userEmail;
-    final photoUrl = _resolvePhotoUrl(_profile?.photoUrl);
     final bio = _profile?.bio;
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: AppColors.surfaceCard,
+        gradient: AppColors.cardGradient,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: AppColors.border),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
+            color: Colors.black.withValues(alpha: 0.28),
             blurRadius: 18,
-            offset: const Offset(0, 6),
+            offset: const Offset(0, 8),
           ),
         ],
       ),
       child: Column(
         children: [
-          // Avatar with electric cyan glow ring
-          Container(
-            width: 104,
-            height: 104,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: AppColors.primaryGradient,
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.35),
-                  blurRadius: 18,
-                  spreadRadius: 2,
-                ),
-              ],
-            ),
-            padding: const EdgeInsets.all(3.5),
-            child: Container(
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.surfaceCard,
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: photoUrl != null
-                  ? Image.network(
-                      photoUrl,
-                      fit: BoxFit.cover,
-                      width: 100,
-                      height: 100,
-                      errorBuilder: (context, error, stackTrace) =>
-                          _buildAvatarInitial(username),
-                    )
-                  : _buildAvatarInitial(username),
-            ),
+          UserAvatar(
+            displayName: username,
+            photoUrl: _profile?.photoUrl,
+            size: 102,
+            ringWidth: 3.5,
+            showGlow: true,
           ),
           const SizedBox(height: 16),
-
-          // Username with badge
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -337,39 +273,37 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
               const SizedBox(width: 6),
               Container(
-                padding: const EdgeInsets.all(2),
+                padding: const EdgeInsets.all(2.5),
                 decoration: const BoxDecoration(
                   color: AppColors.primary,
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
                   Icons.check,
-                  size: 13,
-                  color: Colors.black,
+                  size: 12,
+                  color: Color(0xFF070B14),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 4),
-
-          // Email
           Text(
             email,
             style: const TextStyle(
               color: AppColors.textSecondary,
-              fontSize: 14,
+              fontSize: 13.5,
             ),
           ),
-
           if (bio != null && bio.isNotEmpty) ...[
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
-                color: AppColors.inputField.withValues(alpha: 0.6),
+                color: AppColors.inputField.withValues(alpha: 0.65),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                    color: AppColors.border.withValues(alpha: 0.5)),
+                  color: AppColors.border.withValues(alpha: 0.6),
+                ),
               ),
               child: Text(
                 bio,
@@ -383,17 +317,17 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ),
           ],
-
           const SizedBox(height: 18),
-
-          // Edit Profile Action Button
           SizedBox(
             width: double.infinity,
             height: 44,
             child: OutlinedButton.icon(
               onPressed: _openEditProfile,
-              icon: const Icon(Icons.edit_rounded,
-                  size: 16, color: AppColors.primary),
+              icon: const Icon(
+                Icons.edit_rounded,
+                size: 16,
+                color: AppColors.primary,
+              ),
               label: const Text(
                 'Edit Profile',
                 style: TextStyle(
@@ -412,20 +346,6 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildAvatarInitial(String username) {
-    final initial = username.isNotEmpty ? username[0].toUpperCase() : 'U';
-    return Center(
-      child: Text(
-        initial,
-        style: const TextStyle(
-          color: AppColors.primary,
-          fontSize: 38,
-          fontWeight: FontWeight.w800,
-        ),
       ),
     );
   }
@@ -466,7 +386,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 trailing: 'Edit',
                 onTap: _openEditProfile,
               ),
-              const Divider(color: AppColors.border, height: 1),
+              const Divider(),
               _buildInfoTile(
                 icon: Icons.email_outlined,
                 iconColor: AppColors.secondary,
@@ -476,7 +396,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 trailingColor: AppColors.success,
                 onTap: _openEditProfile,
               ),
-              const Divider(color: AppColors.border, height: 1),
+              const Divider(),
               _buildInfoTile(
                 icon: Icons.phone_outlined,
                 iconColor: AppColors.accent,
@@ -569,9 +489,9 @@ class _ProfilePageState extends State<ProfilePage> {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.surfaceCard,
+        gradient: AppColors.heroBannerGradient,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: AppColors.accent.withValues(alpha: 0.28)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -581,7 +501,7 @@ class _ProfilePageState extends State<ProfilePage> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: AppColors.accent.withValues(alpha: 0.15),
+                  color: AppColors.accent.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Icon(
@@ -616,7 +536,7 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           const Text(
             'Documents in your DocLock Vault remain strictly private and encrypted until you explicitly mark them as Public or include them in a Portfolio post.',
             style: TextStyle(
@@ -639,8 +559,10 @@ class _ProfilePageState extends State<ProfilePage> {
             borderRadius: BorderRadius.circular(16),
             side: const BorderSide(color: AppColors.border),
           ),
-          leading: const Icon(Icons.auto_awesome_mosaic_rounded,
-              color: AppColors.accent),
+          leading: const Icon(
+            Icons.auto_awesome_mosaic_rounded,
+            color: AppColors.accent,
+          ),
           title: const Text(
             'Create New Portfolio',
             style: TextStyle(
@@ -649,8 +571,11 @@ class _ProfilePageState extends State<ProfilePage> {
               fontSize: 14,
             ),
           ),
-          trailing: const Icon(Icons.arrow_forward_ios_rounded,
-              size: 14, color: AppColors.textMuted),
+          trailing: const Icon(
+            Icons.arrow_forward_ios_rounded,
+            size: 14,
+            color: AppColors.textMuted,
+          ),
           onTap: () {
             Navigator.of(context).push(
               MaterialPageRoute(
@@ -667,8 +592,10 @@ class _ProfilePageState extends State<ProfilePage> {
               borderRadius: BorderRadius.circular(16),
               side: const BorderSide(color: AppColors.border),
             ),
-            leading: const Icon(Icons.folder_shared_outlined,
-                color: AppColors.primary),
+            leading: const Icon(
+              Icons.folder_shared_outlined,
+              color: AppColors.primary,
+            ),
             title: const Text(
               'View My Vault Documents',
               style: TextStyle(
@@ -677,8 +604,11 @@ class _ProfilePageState extends State<ProfilePage> {
                 fontSize: 14,
               ),
             ),
-            trailing: const Icon(Icons.arrow_forward_ios_rounded,
-                size: 14, color: AppColors.textMuted),
+            trailing: const Icon(
+              Icons.arrow_forward_ios_rounded,
+              size: 14,
+              color: AppColors.textMuted,
+            ),
             onTap: widget.onNavigateToDocuments,
           ),
       ],

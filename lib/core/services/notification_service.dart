@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import '../constants/api_constants.dart';
+import '../network/api_client.dart';
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -20,6 +20,7 @@ class NotificationService {
   final FirebaseMessaging _fcm = FirebaseMessaging.instance;
   String? _currentToken;
   String? _authToken;
+  bool _listenersRegistered = false;
 
   /// Initializes FCM, requests permissions, and uploads the token if authenticated.
   Future<void> init({String? authToken}) async {
@@ -35,8 +36,24 @@ class NotificationService {
 
     if (settings.authorizationStatus == AuthorizationStatus.authorized ||
         settings.authorizationStatus == AuthorizationStatus.provisional) {
-      // 2. Set background message handler
-      FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+      // 2. Register handlers only once across the app lifecycle
+      if (!_listenersRegistered) {
+        _listenersRegistered = true;
+        FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+
+        _fcm.onTokenRefresh.listen((newToken) {
+          _currentToken = newToken;
+          if (_authToken != null) {
+            registerTokenWithBackend(_authToken!, newToken);
+          }
+        });
+
+        FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+          if (kDebugMode) {
+            print('FCM Foreground message received: ${message.notification?.title}');
+          }
+        });
+      }
 
       // 3. Get device FCM token and send to backend
       try {
@@ -47,21 +64,6 @@ class NotificationService {
       } catch (e) {
         if (kDebugMode) print('Error obtaining FCM token: $e');
       }
-
-      // 4. Listen for token refreshes
-      _fcm.onTokenRefresh.listen((newToken) {
-        _currentToken = newToken;
-        if (_authToken != null) {
-          registerTokenWithBackend(_authToken!, newToken);
-        }
-      });
-
-      // 5. Handle foreground notifications
-      FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-        if (kDebugMode) {
-          print('FCM Foreground message received: ${message.notification?.title}');
-        }
-      });
     }
   }
 
@@ -71,7 +73,7 @@ class NotificationService {
     _currentToken = fcmToken;
     try {
       final url = Uri.parse('${ApiConstants.baseUrl}${ApiConstants.fcmTokenEndpoint}');
-      final response = await http.put(
+      final response = await ApiClient.shared.put(
         url,
         headers: {
           'Authorization': 'Bearer $authToken',
@@ -97,7 +99,7 @@ class NotificationService {
   Future<bool> deleteTokenFromBackend(String authToken) async {
     try {
       final url = Uri.parse('${ApiConstants.baseUrl}${ApiConstants.fcmTokenEndpoint}');
-      final response = await http.delete(
+      final response = await ApiClient.shared.delete(
         url,
         headers: {
           'Authorization': 'Bearer $authToken',
@@ -116,7 +118,7 @@ class NotificationService {
   Future<bool> sendTestPush(String authToken) async {
     try {
       final url = Uri.parse('${ApiConstants.baseUrl}${ApiConstants.notificationTestEndpoint}');
-      final response = await http.post(
+      final response = await ApiClient.shared.post(
         url,
         headers: {
           'Authorization': 'Bearer $authToken',

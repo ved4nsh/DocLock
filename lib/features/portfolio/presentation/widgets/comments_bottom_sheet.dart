@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/utils/date_utils.dart';
+import '../../../../core/widgets/app_feedback.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../data/datasources/portfolio_remote_datasource.dart';
 import '../../data/models/comment_model.dart';
 
@@ -95,7 +98,7 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
 
   Future<void> _postComment() async {
     final text = _commentController.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || _isPosting) return;
 
     setState(() => _isPosting = true);
     try {
@@ -113,11 +116,10 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.toString().replaceFirst('Exception: ', '')),
-            backgroundColor: AppColors.error,
-          ),
+        AppFeedback.showSnackBar(
+          context,
+          e.toString().replaceFirst('Exception: ', ''),
+          isError: true,
         );
       }
     } finally {
@@ -126,36 +128,15 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
   }
 
   Future<void> _deleteComment(CommentModel comment) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surfaceCard,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Delete Comment',
-            style: TextStyle(
-                color: AppColors.textPrimary, fontWeight: FontWeight.bold)),
-        content: const Text('Remove this comment permanently?',
-            style: TextStyle(color: AppColors.textSecondary)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel',
-                style: TextStyle(color: AppColors.textMuted)),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.error,
-            ),
-            child: const Text('Delete',
-                style: TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
+    final confirmed = await AppFeedback.showConfirmDialog(
+      context,
+      title: 'Delete Comment',
+      message: 'Remove this comment permanently?',
+      confirmLabel: 'Delete',
+      icon: Icons.delete_outline_rounded,
     );
 
-    if (confirmed == true) {
+    if (confirmed) {
       try {
         await _portfolioDataSource.deleteComment(
           token: widget.token,
@@ -169,22 +150,14 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
         }
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(e.toString().replaceFirst('Exception: ', '')),
-              backgroundColor: AppColors.error,
-            ),
+          AppFeedback.showSnackBar(
+            context,
+            e.toString().replaceFirst('Exception: ', ''),
+            isError: true,
           );
         }
       }
     }
-  }
-
-  String _timeAgo(DateTime dt) {
-    final diff = DateTime.now().difference(dt);
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    return '${diff.inDays}d ago';
   }
 
   @override
@@ -197,80 +170,61 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
         height: MediaQuery.of(context).size.height * 0.72,
         child: Column(
           children: [
-            // Handle bar
             Container(
-              width: 38,
+              width: 40,
               height: 4,
               margin: const EdgeInsets.only(top: 12, bottom: 12),
               decoration: BoxDecoration(
-                color: AppColors.border,
+                color: AppColors.borderBright,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
-
-            // Header
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
               child: Row(
                 children: [
                   const Text(
                     'Comments & Discussion',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18,
-                    ),
+                    style: AppTextStyles.heading2,
                   ),
                   const Spacer(),
                   IconButton(
-                    icon: const Icon(Icons.close_rounded,
-                        color: AppColors.textMuted, size: 20),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: AppColors.textMuted,
+                      size: 20,
+                    ),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
               ),
             ),
-            const Divider(color: AppColors.border, height: 1),
-
-            // Comments list
+            const Divider(),
             Expanded(
               child: _isLoading
                   ? const Center(
-                      child:
-                          CircularProgressIndicator(color: AppColors.primary),
+                      child: CircularProgressIndicator(color: AppColors.primary),
                     )
                   : _error != null
                       ? Center(
-                          child: Text(
-                            _error!,
-                            style: const TextStyle(
-                                color: AppColors.textSecondary),
-                          ),
+                          child: Text(_error!, style: AppTextStyles.body),
                         )
                       : _comments.isEmpty
                           ? Center(
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Icon(Icons.chat_bubble_outline_rounded,
-                                      size: 42,
-                                      color: AppColors.textMuted
-                                          .withValues(alpha: 0.5)),
-                                  const SizedBox(height: 12),
-                                  const Text(
-                                    'No comments yet',
-                                    style: TextStyle(
-                                      color: AppColors.textPrimary,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 15,
-                                    ),
+                                  Icon(
+                                    Icons.chat_bubble_outline_rounded,
+                                    size: 42,
+                                    color: AppColors.textMuted.withValues(alpha: 0.5),
                                   ),
+                                  const SizedBox(height: 12),
+                                  const Text('No comments yet', style: AppTextStyles.heading3),
                                   const SizedBox(height: 4),
                                   const Text(
-                                    'Be the first to share your thoughts on this portfolio!',
-                                    style: TextStyle(
-                                        color: AppColors.textSecondary,
-                                        fontSize: 13),
+                                    'Be the first to share your thoughts!',
+                                    style: AppTextStyles.body,
                                   ),
                                 ],
                               ),
@@ -279,46 +233,33 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                               physics: const BouncingScrollPhysics(),
                               padding: const EdgeInsets.all(20),
                               itemCount: _comments.length,
-                              separatorBuilder: (context, index) =>
-                                  const SizedBox(height: 14),
+                              separatorBuilder: (_, _) => const SizedBox(height: 12),
                               itemBuilder: (context, index) {
                                 final comment = _comments[index];
                                 final isAuthor = comment.userId.isNotEmpty &&
                                     comment.userId == widget.currentUserId;
 
                                 return Container(
-                                  padding: const EdgeInsets.all(12),
+                                  padding: const EdgeInsets.all(13),
                                   decoration: BoxDecoration(
                                     color: AppColors.surface,
-                                    borderRadius: BorderRadius.circular(14),
+                                    borderRadius: BorderRadius.circular(16),
                                     border: Border.all(
-                                        color: AppColors.border
-                                            .withValues(alpha: 0.5)),
+                                      color: AppColors.border.withValues(alpha: 0.6),
+                                    ),
                                   ),
                                   child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      CircleAvatar(
-                                        radius: 16,
-                                        backgroundColor: AppColors.inputField,
-                                        child: Text(
-                                          comment.username.isNotEmpty
-                                              ? comment.username[0]
-                                                  .toUpperCase()
-                                              : 'U',
-                                          style: const TextStyle(
-                                            color: AppColors.primary,
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 13,
-                                          ),
-                                        ),
+                                      UserAvatar(
+                                        displayName: comment.username,
+                                        size: 34,
+                                        ringWidth: 1.5,
                                       ),
                                       const SizedBox(width: 12),
                                       Expanded(
                                         child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
+                                          crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
                                             Row(
                                               children: [
@@ -332,17 +273,15 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                                                 ),
                                                 const SizedBox(width: 8),
                                                 Text(
-                                                  _timeAgo(comment.createdAt),
+                                                  AppDateUtils.timeAgo(comment.createdAt),
                                                   style: AppTextStyles.caption,
                                                 ),
                                                 const Spacer(),
                                                 if (isAuthor)
                                                   GestureDetector(
-                                                    onTap: () =>
-                                                        _deleteComment(comment),
+                                                    onTap: () => _deleteComment(comment),
                                                     child: const Icon(
-                                                      Icons
-                                                          .delete_outline_rounded,
+                                                      Icons.delete_outline_rounded,
                                                       size: 16,
                                                       color: AppColors.error,
                                                     ),
@@ -355,7 +294,7 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                                               style: const TextStyle(
                                                 color: AppColors.textSecondary,
                                                 fontSize: 14,
-                                                height: 1.35,
+                                                height: 1.38,
                                               ),
                                             ),
                                           ],
@@ -367,16 +306,12 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                               },
                             ),
             ),
-
-            // Input section
             Container(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               decoration: BoxDecoration(
                 color: AppColors.surface,
                 border: Border(
-                  top: BorderSide(
-                    color: AppColors.border.withValues(alpha: 0.5),
-                  ),
+                  top: BorderSide(color: AppColors.border.withValues(alpha: 0.6)),
                 ),
               ),
               child: Row(
@@ -384,19 +319,27 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                   Expanded(
                     child: TextField(
                       controller: _commentController,
-                      style: const TextStyle(
-                          color: AppColors.textPrimary, fontSize: 14),
+                      style: const TextStyle(color: AppColors.textPrimary, fontSize: 14),
                       decoration: InputDecoration(
                         hintText: 'Add a comment...',
-                        hintStyle: const TextStyle(
-                            color: AppColors.textMuted, fontSize: 13),
-                        filled: true,
-                        fillColor: AppColors.inputField,
                         contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 12),
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(24),
                           borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: const BorderSide(
+                            color: AppColors.primary,
+                            width: 1.2,
+                          ),
                         ),
                       ),
                       onSubmitted: (_) => _postComment(),
@@ -408,7 +351,7 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                     child: Container(
                       width: 44,
                       height: 44,
-                      decoration: BoxDecoration(
+                      decoration: const BoxDecoration(
                         gradient: AppColors.primaryGradient,
                         shape: BoxShape.circle,
                       ),
@@ -419,14 +362,14 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                                 height: 18,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: Colors.black,
+                                  color: Color(0xFF070B14),
                                 ),
                               ),
                             )
                           : const Icon(
                               Icons.send_rounded,
                               size: 18,
-                              color: Colors.black,
+                              color: Color(0xFF070B14),
                             ),
                     ),
                   ),

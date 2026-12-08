@@ -4,6 +4,8 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:path/path.dart' as path;
 import '../../../../core/constants/api_constants.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../../core/utils/file_utils.dart';
 import '../models/document_model.dart';
 
 abstract class DocumentRemoteDataSource {
@@ -35,7 +37,7 @@ class DocumentRemoteDataSourceImpl implements DocumentRemoteDataSource {
   DocumentRemoteDataSourceImpl({
     http.Client? client,
     String? baseUrl,
-  })  : _client = client ?? http.Client(),
+  })  : _client = client ?? ApiClient.shared,
         _baseUrl = baseUrl ?? ApiConstants.baseUrl;
 
   Map<String, String> _authHeaders(String token) => {
@@ -79,7 +81,7 @@ class DocumentRemoteDataSourceImpl implements DocumentRemoteDataSource {
         ..files.add(await http.MultipartFile.fromPath(
           'file',
           file.path,
-          contentType: MediaType.parse(_mimeFromPath(file.path)),
+          contentType: MediaType.parse(FileUtils.mimeFromPath(file.path)),
         ));
 
       final streamedResponse = await _client.send(request);
@@ -197,34 +199,6 @@ class DocumentRemoteDataSourceImpl implements DocumentRemoteDataSource {
     throw Exception('Failed to update visibility');
   }
 
-  // ─── Helpers ──────────────────────────────────────────────────────────────
-
-  void _throwFromResponse(http.Response response) {
-    try {
-      final body = jsonDecode(response.body);
-      final msg = body['detail'] ?? body['message'] ?? response.reasonPhrase;
-      throw Exception(msg.toString());
-    } catch (_) {
-      throw Exception('Server error (${response.statusCode})');
-    }
-  }
-
-  String _mimeFromPath(String filePath) {
-    final ext = path.extension(filePath).toLowerCase().replaceFirst('.', '');
-    const mimeMap = {
-      'pdf': 'application/pdf',
-      'png': 'image/png',
-      'jpg': 'image/jpeg',
-      'jpeg': 'image/jpeg',
-      'gif': 'image/gif',
-      'webp': 'image/webp',
-      'txt': 'text/plain',
-      'csv': 'text/csv',
-      'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'xls': 'application/vnd.ms-excel',
-      'doc': 'application/msword',
-      'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    };
-    return mimeMap[ext] ?? 'application/octet-stream';
-  }
+  void _throwFromResponse(http.Response response) =>
+      ApiClient.throwFromResponse(response);
 }

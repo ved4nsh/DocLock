@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import '../../../../core/constants/api_constants.dart';
+import '../../../../core/network/api_client.dart';
 import '../models/comment_model.dart';
 import '../models/portfolio_model.dart';
 
@@ -56,7 +57,7 @@ class PortfolioRemoteDataSourceImpl implements PortfolioRemoteDataSource {
   PortfolioRemoteDataSourceImpl({
     http.Client? client,
     String? baseUrl,
-  })  : _client = client ?? http.Client(),
+  })  : _client = client ?? ApiClient.shared,
         _baseUrl = baseUrl ?? ApiConstants.baseUrl;
 
   Map<String, String> _authHeaders(String token) => {
@@ -325,14 +326,6 @@ class PortfolioRemoteDataSourceImpl implements PortfolioRemoteDataSource {
     }
   }
 
-  void _throwFromResponse(http.Response response) {
-    try {
-      final body = jsonDecode(response.body);
-      final msg = body['detail'] ?? body['message'] ?? response.reasonPhrase;
-      throw Exception(msg.toString());
-    } catch (e) {
-      if (e is Exception && !e.toString().contains('FormatException')) rethrow;
-      throw Exception('Server error (${response.statusCode})');
-    }
-  }
+  void _throwFromResponse(http.Response response) =>
+      ApiClient.throwFromResponse(response);
 }

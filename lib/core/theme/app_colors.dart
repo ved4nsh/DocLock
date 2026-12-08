@@ -3,47 +3,61 @@ import 'package:flutter/material.dart';
 class AppColors {
   AppColors._();
 
-  // Primary Palette
+  // Primary Palette — Luminous Cyber-Vault Accents
   static const Color primary = Color(0xFF00E5FF); // Electric Cyan
-  static const Color primaryDark = Color(0xFF00B0FF);
-  static const Color secondary = Color(0xFF6C63FF); // Deep Iris
+  static const Color primaryDark = Color(0xFF00B8D4);
+  static const Color secondary = Color(0xFF7C6BFF); // Luminous Iris
   static const Color accent = Color(0xFF00F5A0); // Neon Mint
 
-  // Backgrounds
-  static const Color background = Color(0xFF0A0E1A); // Deep Night Navy
-  static const Color surface = Color(0xFF131B2E); // Dark Slate Blue
-  static const Color surfaceCard = Color(0xFF182238); // Elevated Card Surface
-  static const Color inputField = Color(0xFF1C2844); // Input Container
+  // Surface Elevation Tiers — Obsidian Midnight Palette
+  static const Color background = Color(0xFF070B14); // Deep Obsidian
+  static const Color surface = Color(0xFF0D1424); // Elevated Surface
+  static const Color surfaceCard = Color(0xFF131C31); // Card Surface
+  static const Color surfaceElevated = Color(0xFF19253F); // Modal / Highlight Card
+  static const Color inputField = Color(0xFF162038); // Input Container
 
   // Borders & Dividers
-  static const Color border = Color(0xFF263556);
+  static const Color border = Color(0xFF233252);
+  static const Color borderBright = Color(0xFF334975);
   static const Color borderFocused = Color(0xFF00E5FF);
 
   // Text Colors
-  static const Color textPrimary = Color(0xFFFFFFFF);
-  static const Color textSecondary = Color(0xFF8E9BB5);
-  static const Color textMuted = Color(0xFF5A6882);
+  static const Color textPrimary = Color(0xFFF8FAFC);
+  static const Color textSecondary = Color(0xFF94A3B8);
+  static const Color textMuted = Color(0xFF64748B);
 
   // Status & Feedback
-  static const Color error = Color(0xFFFF5252);
-  static const Color success = Color(0xFF00E676);
-  static const Color warning = Color(0xFFFFAB00);
+  static const Color error = Color(0xFFFF5C6C);
+  static const Color success = Color(0xFF00E68A);
+  static const Color warning = Color(0xFFFFB020);
 
   // Gradients
   static const LinearGradient primaryGradient = LinearGradient(
-    colors: [Color(0xFF00E5FF), Color(0xFF6C63FF)],
+    colors: [Color(0xFF00E5FF), Color(0xFF7C6BFF)],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
+  static const LinearGradient mintGradient = LinearGradient(
+    colors: [Color(0xFF00F5A0), Color(0xFF00B8D4)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient backgroundGradient = LinearGradient(
-    colors: [Color(0xFF0A0E1A), Color(0xFF0F172A), Color(0xFF0B1021)],
+    colors: [Color(0xFF070B14), Color(0xFF0B1222), Color(0xFF080D19)],
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
   );
 
   static const LinearGradient cardGradient = LinearGradient(
-    colors: [Color(0x331C2844), Color(0x1A141D30)],
+    colors: [Color(0xFF16213B), Color(0xFF10182C)],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
+  static const LinearGradient heroBannerGradient = LinearGradient(
+    colors: [Color(0xFF102542), Color(0xFF0D1A32)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );

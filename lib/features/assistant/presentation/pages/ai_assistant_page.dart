@@ -318,7 +318,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         itemCount: _suggestedPrompts.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final prompt = _suggestedPrompts[index];
           return ActionChip(
@@ -352,7 +352,7 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
         }
 
         final msg = _messages[index];
-        return _buildMessageItem(msg);
+        return RepaintBoundary(child: _buildMessageItem(msg));
       },
     );
   }
@@ -515,7 +515,11 @@ class _AiAssistantPageState extends State<AiAssistantPage> {
                 decoration: const InputDecoration(
                   hintText: 'Ask AI about your vault & documents...',
                   hintStyle: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                  filled: false,
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: EdgeInsets.symmetric(vertical: 12),
                 ),
               ),
             ),

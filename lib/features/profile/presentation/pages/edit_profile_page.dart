@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/app_feedback.dart';
+import '../../../../core/widgets/gradient_button.dart';
 import '../../data/models/profile_model.dart';
 import '../../data/repositories/profile_repository_impl.dart';
 import '../../domain/repositories/profile_repository.dart';
@@ -72,7 +74,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
       }
     } catch (e) {
       if (mounted) {
-        _showSnackbar('Could not access image: $e', isError: true);
+        AppFeedback.showSnackBar(
+          context,
+          'Could not access image: $e',
+          isError: true,
+        );
       }
     }
   }
@@ -95,7 +101,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 20),
                 decoration: BoxDecoration(
-                  color: AppColors.border,
+                  color: AppColors.borderBright,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -107,36 +113,30 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
               ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(Icons.photo_library_rounded,
-                      color: AppColors.primary),
+                leading: _optionIcon(
+                  Icons.photo_library_rounded,
+                  AppColors.primary,
                 ),
-                title: const Text('Choose from Gallery',
-                    style: TextStyle(color: AppColors.textPrimary)),
+                title: const Text(
+                  'Choose from Gallery',
+                  style: TextStyle(color: AppColors.textPrimary),
+                ),
                 onTap: () {
                   Navigator.pop(ctx);
                   _pickImage(ImageSource.gallery);
                 },
               ),
               ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppColors.accent.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(Icons.camera_alt_rounded,
-                      color: AppColors.accent),
+                leading: _optionIcon(
+                  Icons.camera_alt_rounded,
+                  AppColors.accent,
                 ),
-                title: const Text('Take a Photo',
-                    style: TextStyle(color: AppColors.textPrimary)),
+                title: const Text(
+                  'Take a Photo',
+                  style: TextStyle(color: AppColors.textPrimary),
+                ),
                 onTap: () {
                   Navigator.pop(ctx);
                   _pickImage(ImageSource.camera);
@@ -147,17 +147,14 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       widget.initialProfile.photoUrl!.isNotEmpty &&
                       !_isPhotoRemoved))
                 ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppColors.error.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.delete_outline_rounded,
-                        color: AppColors.error),
+                  leading: _optionIcon(
+                    Icons.delete_outline_rounded,
+                    AppColors.error,
                   ),
-                  title: const Text('Remove Photo',
-                      style: TextStyle(color: AppColors.error)),
+                  title: const Text(
+                    'Remove Photo',
+                    style: TextStyle(color: AppColors.error),
+                  ),
                   onTap: () {
                     Navigator.pop(ctx);
                     setState(() {
@@ -173,6 +170,17 @@ class _EditProfilePageState extends State<EditProfilePage> {
     );
   }
 
+  Widget _optionIcon(IconData icon, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Icon(icon, color: color),
+    );
+  }
+
   Future<void> _handleSave() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -183,7 +191,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
     final bio = _bioController.text.trim();
 
     try {
-      // 1. Upload new photo or delete photo if requested
       if (_selectedImageFile != null) {
         await _profileRepository.uploadPhoto(
           token: widget.token,
@@ -193,7 +200,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
         await _profileRepository.deletePhoto(token: widget.token);
       }
 
-      // 2. Save profile fields with PATCH /api/v1/profile
       final updated = await _profileRepository.updateProfile(
         token: widget.token,
         username: username,
@@ -203,39 +209,24 @@ class _EditProfilePageState extends State<EditProfilePage> {
       );
 
       if (!mounted) return;
-      _showSnackbar('Profile updated successfully!', isError: false);
+      AppFeedback.showSnackBar(context, 'Profile updated successfully!');
       Navigator.of(context).pop(updated);
     } catch (e) {
       if (mounted) {
-        _showSnackbar(e.toString().replaceFirst('Exception: ', ''),
-            isError: true);
+        AppFeedback.showSnackBar(
+          context,
+          e.toString().replaceFirst('Exception: ', ''),
+          isError: true,
+        );
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
   }
 
-  void _showSnackbar(String msg, {required bool isError}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg, style: const TextStyle(fontWeight: FontWeight.w600)),
-        backgroundColor: isError ? AppColors.error : AppColors.success,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        margin: const EdgeInsets.all(16),
-      ),
-    );
-  }
-
-  String? _resolvePhotoUrl(String? url) {
-    if (url == null || url.isEmpty) return null;
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    return '${ApiConstants.baseUrl}$url';
-  }
-
   @override
   Widget build(BuildContext context) {
-    final photoUrl = _resolvePhotoUrl(widget.initialProfile.photoUrl);
+    final photoUrl = ApiConstants.resolveUrl(widget.initialProfile.photoUrl);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -243,18 +234,14 @@ class _EditProfilePageState extends State<EditProfilePage> {
         backgroundColor: AppColors.background,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded,
-              color: AppColors.textPrimary, size: 20),
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: AppColors.textPrimary,
+            size: 20,
+          ),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: const Text(
-          'Edit Profile',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.bold,
-            fontSize: 20,
-          ),
-        ),
+        title: const Text('Edit Profile'),
         actions: [
           TextButton(
             onPressed: _isSaving ? null : _handleSave,
@@ -287,20 +274,19 @@ class _EditProfilePageState extends State<EditProfilePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const SizedBox(height: 12),
-              // Avatar selector
+              const SizedBox(height: 10),
               Center(
                 child: Stack(
                   children: [
                     Container(
-                      width: 120,
-                      height: 120,
+                      width: 118,
+                      height: 118,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: AppColors.primaryGradient,
                         boxShadow: [
                           BoxShadow(
-                            color: AppColors.primary.withValues(alpha: 0.35),
+                            color: AppColors.primary.withValues(alpha: 0.32),
                             blurRadius: 20,
                             spreadRadius: 2,
                           ),
@@ -327,7 +313,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
                             gradient: AppColors.primaryGradient,
                             shape: BoxShape.circle,
                             border: Border.all(
-                                color: AppColors.background, width: 2.5),
+                              color: AppColors.background,
+                              width: 2.5,
+                            ),
                             boxShadow: [
                               BoxShadow(
                                 color: Colors.black.withValues(alpha: 0.4),
@@ -338,7 +326,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                           child: const Icon(
                             Icons.camera_alt_rounded,
                             size: 18,
-                            color: Colors.black,
+                            color: Color(0xFF070B14),
                           ),
                         ),
                       ),
@@ -358,9 +346,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   ),
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 28),
 
-              // Username input
               _buildFieldLabel('Username'),
               const SizedBox(height: 8),
               _buildTextFormField(
@@ -377,9 +364,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   return null;
                 },
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
 
-              // Email input
               _buildFieldLabel('Email Address'),
               const SizedBox(height: 8),
               _buildTextFormField(
@@ -399,9 +385,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   return null;
                 },
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
 
-              // Phone number input
               _buildFieldLabel('Phone Number'),
               const SizedBox(height: 8),
               _buildTextFormField(
@@ -410,9 +395,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 prefixIcon: Icons.phone_outlined,
                 keyboardType: TextInputType.phone,
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
 
-              // Bio / Headline input
               _buildFieldLabel('Bio & Headline (Optional)'),
               const SizedBox(height: 8),
               _buildTextFormField(
@@ -421,53 +405,14 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 prefixIcon: Icons.edit_note_rounded,
                 maxLines: 3,
               ),
-              const SizedBox(height: 36),
+              const SizedBox(height: 32),
 
-              // Save button
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: AppColors.primaryGradient,
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.primary.withValues(alpha: 0.3),
-                        blurRadius: 14,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: ElevatedButton(
-                    onPressed: _isSaving ? null : _handleSave,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.transparent,
-                      shadowColor: Colors.transparent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    child: _isSaving
-                        ? const SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: Colors.black,
-                            ),
-                          )
-                        : const Text(
-                            'Save Changes',
-                            style: TextStyle(
-                              color: Colors.black,
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.3,
-                            ),
-                          ),
-                  ),
-                ),
+              GradientButton(
+                label: 'Save Changes',
+                icon: Icons.check_rounded,
+                isLoading: _isSaving,
+                loadingText: 'Saving...',
+                onPressed: _handleSave,
               ),
               const SizedBox(height: 30),
             ],
@@ -482,18 +427,20 @@ class _EditProfilePageState extends State<EditProfilePage> {
       return Image.file(
         _selectedImageFile!,
         fit: BoxFit.cover,
-        width: 120,
-        height: 120,
+        width: 118,
+        height: 118,
       );
     }
     if (photoUrl != null && !_isPhotoRemoved) {
       return Image.network(
         photoUrl,
         fit: BoxFit.cover,
-        width: 120,
-        height: 120,
-        errorBuilder: (context, error, stackTrace) => _buildFallbackInitial(),
-        loadingBuilder: (context, child, progress) {
+        width: 118,
+        height: 118,
+        cacheWidth: 280,
+        cacheHeight: 280,
+        errorBuilder: (_, _, _) => _buildFallbackInitial(),
+        loadingBuilder: (_, child, progress) {
           if (progress == null) return child;
           return const Center(
             child: CircularProgressIndicator(
@@ -555,28 +502,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
       validator: validator,
       decoration: InputDecoration(
         hintText: hintText,
-        hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 14),
-        filled: true,
-        fillColor: AppColors.inputField,
         prefixIcon: Icon(prefixIcon, color: AppColors.textSecondary, size: 20),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
-        ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.error),
-        ),
       ),
     );
   }
